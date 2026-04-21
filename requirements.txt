@@ -1,0 +1,10 @@
+flask
+prophet
+xgboost
+pandas
+numpy
+scikit-learn
+matplotlib
+seaborn
+plotly
+pickle5

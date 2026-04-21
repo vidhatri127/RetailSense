@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>RetailSense - Home</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #0d1b2a; color: #fff; font-family: 'Inter', sans-serif; }
+        .navbar { background-color: #1b263b; }
+        .navbar-brand { color: #00b4d8 !important; font-weight: bold; }
+        .nav-link { color: #e0e1dd !important; }
+        .hero { text-align: center; padding: 4rem 1rem; }
+        .hero h1 { color: #00b4d8; font-weight: 800; }
+        .card { background-color: #1b263b; border: none; color: #fff; margin-bottom: 20px; }
+        .text-accent { color: #00b4d8; }
+        .btn-primary { background-color: #00b4d8; border: none; }
+        .btn-primary:hover { background-color: #0096c7; }
+        .btn-outline-primary { color: #00b4d8; border-color: #00b4d8; }
+        .btn-outline-primary:hover { background-color: #00b4d8; color: #0d1b2a; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg border-bottom border-dark">
+  <div class="container">
+    <a class="navbar-brand" href="/">RetailSense</a>
+    <div class="collapse navbar-collapse" id="navbarNav">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item"><a class="nav-link text-white" href="/">Home</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<div class="container hero">
+    <h1>AI-Powered Sales Intelligence</h1>
+    <p class="lead text-muted">Forecast retail store sales with Prophet & XGBoost.</p>
+    
+    <div class="card p-4 mx-auto mt-4 shadow-lg text-start" style="max-width: 600px;">
+        <h4 class="mb-3 text-accent">Store Setup</h4>
+        <form id="storeForm">
+            <div class="mb-3">
+                <label class="form-label">Select Store</label>
+                <select class="form-select bg-dark text-white border-secondary" id="storeSelect">
+                    <!-- Loaded dynamically -->
+                </select>
+            </div>
+            <div class="mb-4">
+                <label class="form-label">Forecast Horizon (Days): <span id="daysVal" class="text-accent">30</span></label>
+                <input type="range" class="form-range" id="daysSlider" min="7" max="60" step="1" value="30" oninput="document.getElementById('daysVal').innerText=this.value">
+            </div>
+            <div class="d-flex gap-3">
+                <button type="button" class="btn btn-primary flex-grow-1" onclick="viewForecast()">View Forecast</button>
+                <button type="button" class="btn btn-outline-primary flex-grow-1" onclick="compareModels()">Compare Models</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="row mt-5" id="statsRow">
+        <!-- Stats injected here -->
+        <div class="col-md-4">
+            <div class="card p-3 shadow text-center">
+                <h5 class="text-accent" id="s_stores">-</h5>
+                <small>Total Stores</small>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card p-3 shadow text-center">
+                <h5 class="text-accent" id="s_dates">-</h5>
+                <small>Date Range</small>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card p-3 shadow text-center">
+                <h5 class="text-accent" id="s_records">-</h5>
+                <small>Total Records</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        fetch('/api/stores').then(r=>r.json()).then(data => {
+            const select = document.getElementById('storeSelect');
+            if (data.length > 0) {
+                data.forEach(d => {
+                    select.innerHTML += `<option value="${d.Store}">Store ${d.Store} (Type ${d.StoreType})</option>`;
+                });
+            } else {
+                select.innerHTML += `<option>No Data or loading models...</option>`;
+            }
+        });
+
+        fetch('/api/summary').then(r=>r.json()).then(data => {
+            if(data.total_stores) {
+                document.getElementById('s_stores').innerText = data.total_stores;
+                document.getElementById('s_dates').innerText = data.date_range;
+                document.getElementById('s_records').innerText = data.total_records.toLocaleString();
+            } else {
+                document.getElementById('s_stores').innerText = "0";
+                document.getElementById('s_dates').innerText = "N/A";
+                document.getElementById('s_records').innerText = "0";
+            }
+        });
+    });
+
+    function viewForecast() {
+        const sid = document.getElementById('storeSelect').value;
+        const days = document.getElementById('daysSlider').value;
+        if (isNaN(sid)) return alert('Models not trained/loaded yet!');
+        window.location.href = `/forecast?store_id=${sid}&days=${days}`;
+    }
+
+    function compareModels() {
+        const sid = document.getElementById('storeSelect').value;
+        if (isNaN(sid)) return alert('Models not trained/loaded yet!');
+        window.location.href = `/compare?store_id=${sid}`;
+    }
+</script>
+</body>
+</html>

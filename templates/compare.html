@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Compare Models | RetailSense</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <style>
+        body { background-color: #0d1b2a; color: #fff; font-family: 'Inter', sans-serif; }
+        .navbar { background-color: #1b263b; }
+        .navbar-brand { color: #00b4d8 !important; font-weight: bold; }
+        .card { background-color: #1b263b; border: none; color: #fff; margin-bottom: 20px; }
+        .text-accent { color: #00b4d8; }
+        .chart-container { width: 100%; height: 400px; background: #132032; border-radius: 8px; padding: 10px; }
+        .loading { display: none; text-align: center; margin: 40px 0; color: #00b4d8; }
+        .metric-table { color: #fff; }
+        .winner { background-color: rgba(0, 180, 216, 0.2); border-left: 3px solid #00b4d8; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg border-bottom border-dark">
+  <div class="container">
+    <a class="navbar-brand" href="/">RetailSense</a>
+    <div class="collapse navbar-collapse" id="navbarNav">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item"><a class="nav-link text-white" href="/">Home</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Model Comparison <span class="text-accent" id="storeHeader"></span></h2>
+        <a class="btn btn-outline-info" href="/">Back to Home</a>
+    </div>
+
+    <div class="loading" id="loader">
+        <div class="spinner-border" role="status"></div>
+        <p class="mt-2">Evaluating on Last 6 Weeks Data...</p>
+    </div>
+
+    <div id="content" style="display:none;">
+        <div class="row">
+            <div class="col-lg-8">
+                <div class="card p-3 shadow">
+                    <h5 class="text-accent mb-3">Predictions vs Actuals (Test Set)</h5>
+                    <div id="compareChart" class="chart-container" style="height: 450px;"></div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card p-3 shadow" style="height: 100%;">
+                    <h5 class="text-accent mb-3">Performance Metrics</h5>
+                    <div class="table-responsive">
+                        <table class="table table-dark table-borderless metric-table">
+                            <thead>
+                                <tr>
+                                    <th>Metric</th>
+                                    <th>Prophet</th>
+                                    <th>XGBoost</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr id="row-rmse">
+                                    <td>RMSE</td>
+                                    <td id="m-p-rmse">-</td>
+                                    <td id="m-x-rmse">-</td>
+                                </tr>
+                                <tr id="row-mae">
+                                    <td>MAE</td>
+                                    <td id="m-p-mae">-</td>
+                                    <td id="m-x-mae">-</td>
+                                </tr>
+                                <tr id="row-mape">
+                                    <td>MAPE</td>
+                                    <td id="m-p-mape">-</td>
+                                    <td id="m-x-mape">-</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card p-3 shadow mt-3">
+            <h5 class="text-accent mb-3">XGBoost Feature Importance</h5>
+            <div id="featChart" class="chart-container" style="height: 500px;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const store_id = urlParams.get('store_id') || 1;
+
+    document.getElementById('storeHeader').innerText = `- Store ${store_id}`;
+    document.getElementById('loader').style.display = 'block';
+
+    fetch(`/api/compare?store_id=${store_id}`).then(r=>r.json()).then(data => {
+        document.getElementById('loader').style.display = 'none';
+        document.getElementById('content').style.display = 'block';
+
+        if(data.error) {
+            alert(data.error);
+            return;
+        }
+
+        // Plot Compare Chart
+        Plotly.newPlot('compareChart', [
+            { x: data.dates, y: data.actuals, name: 'Actual Sales', type: 'scatter', line: {color: '#fff', width: 2} },
+            { x: data.dates, y: data.prophet, name: 'Prophet', type: 'scatter', line: {color: '#fca311', dash: 'dash', width: 2} },
+            { x: data.dates, y: data.xgboost, name: 'XGBoost', type: 'scatter', line: {color: '#00b4d8', dash: 'dot', width: 2} }
+        ], {
+            paper_bgcolor: '#132032',
+            plot_bgcolor: '#132032',
+            font: {color: '#fff'},
+            margin: {t: 20, l: 40, r: 20, b: 30},
+            hovermode: 'x unified',
+            xaxis: { gridcolor: '#1b263b' },
+            yaxis: { gridcolor: '#1b263b' },
+            legend: { x: 0, y: 1 }
+        });
+
+        // Fill Metrics
+        const p_met = data.metrics.prophet;
+        const x_met = data.metrics.xgboost;
+        
+        const styleWinner = (pVal, xVal, pId, xId) => {
+            document.getElementById(pId).innerText = pVal.toFixed(3);
+            document.getElementById(xId).innerText = xVal.toFixed(3);
+            if(pVal < xVal) document.getElementById(pId).classList.add('text-success', 'fw-bold');
+            else document.getElementById(xId).classList.add('text-success', 'fw-bold');
+        };
+
+        styleWinner(p_met.rmse, x_met.rmse, 'm-p-rmse', 'm-x-rmse');
+        styleWinner(p_met.mae, x_met.mae, 'm-p-mae', 'm-x-mae');
+        styleWinner(p_met.mape, x_met.mape, 'm-p-mape', 'm-x-mape');
+
+        // Feature Importance Chart
+        if(Object.keys(data.feature_importance).length > 0) {
+            const feats = Object.entries(data.feature_importance).sort((a,b) => a[1] - b[1]);
+            const yFeats = feats.map(f => f[0]);
+            const xImp = feats.map(f => f[1]);
+
+            Plotly.newPlot('featChart', [{
+                x: xImp, y: yFeats, type: 'bar', orientation: 'h', marker: {color: '#00b4d8'}
+            }], {
+                paper_bgcolor: '#132032',
+                plot_bgcolor: '#132032',
+                font: {color: '#fff'},
+                margin: {t: 10, l: 150, r: 20, b: 30},
+                xaxis: { gridcolor: '#1b263b', title: 'Importance Score' },
+                yaxis: { gridcolor: '#1b263b' }
+            });
+        }
+    });
+</script>
+</body>
+</html>

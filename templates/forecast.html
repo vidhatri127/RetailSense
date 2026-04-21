@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Forecast | RetailSense</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <style>
+        body { background-color: #0d1b2a; color: #fff; font-family: 'Inter', sans-serif; }
+        .navbar { background-color: #1b263b; }
+        .navbar-brand { color: #00b4d8 !important; font-weight: bold; }
+        .card { background-color: #1b263b; border: none; color: #fff; margin-bottom: 20px; }
+        .text-accent { color: #00b4d8; }
+        .chart-container { width: 100%; height: 400px; background: #132032; border-radius: 8px; padding: 10px; }
+        .loading { display: none; text-align: center; margin: 40px 0; color: #00b4d8; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg border-bottom border-dark">
+  <div class="container">
+    <a class="navbar-brand" href="/">RetailSense</a>
+    <div class="collapse navbar-collapse" id="navbarNav">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item"><a class="nav-link text-white" href="/">Home</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Forecast Dashboard <span class="text-accent" id="storeHeader"></span></h2>
+        <button class="btn btn-outline-info" onclick="window.location.href='/'">Back to Home</button>
+    </div>
+
+    <div class="loading" id="loader">
+        <div class="spinner-border" role="status"></div>
+        <p class="mt-2">Generating Forecast...</p>
+    </div>
+
+    <div id="content" style="display:none;">
+        <div class="card p-3 shadow">
+            <h5 class="text-accent mb-3">Sales Forecast (Prophet)</h5>
+            <div id="mainChart" class="chart-container" style="height: 500px;"></div>
+        </div>
+
+        <div class="row text-center mt-3">
+            <div class="col-md-3">
+                <div class="card p-3 shadow">
+                    <small>Forecast Horizon</small>
+                    <h4 class="text-accent mt-2" id="kpi-days">-</h4>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card p-3 shadow">
+                    <small>Avg Lift (Promo vs No Promo)</small>
+                    <h4 class="text-warning mt-2" id="kpi-lift">-</h4>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card p-3 shadow">
+                    <small>Promo Avg Sales</small>
+                    <h4 class="text-success mt-2" id="kpi-promo">-</h4>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card p-3 shadow">
+                    <small>Non-Promo Avg Sales</small>
+                    <h4 class="text-danger mt-2" id="kpi-nopromo">-</h4>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mt-3">
+            <div class="col-md-6">
+                <div class="card p-3 shadow">
+                    <h6 class="text-accent">Promo Impact by Month</h6>
+                    <div id="promoChart" class="chart-container"></div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card p-3 shadow">
+                    <h6 class="text-accent">Model Evaluation</h6>
+                    <p class="text-muted small mt-2">To view RMSE, MAE, MAPE, please use the Compare Models feature which evaluates against a test set chronologically.</p>
+                    <a href="#" id="compareLink" class="btn btn-outline-info mt-auto">Compare Models Now</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const store_id = urlParams.get('store_id') || 1;
+    const days = urlParams.get('days') || 30;
+
+    document.getElementById('storeHeader').innerText = `- Store ${store_id}`;
+    document.getElementById('kpi-days').innerText = `${days} Days`;
+    document.getElementById('compareLink').href = `/compare?store_id=${store_id}`;
+    
+    document.getElementById('loader').style.display = 'block';
+
+    Promise.all([
+        fetch(`/api/forecast?store_id=${store_id}&days=${days}`).then(r=>r.json()),
+        fetch(`/api/promo-impact?store_id=${store_id}`).then(r=>r.json())
+    ]).then(([forecastData, promoData]) => {
+        document.getElementById('loader').style.display = 'none';
+        document.getElementById('content').style.display = 'block';
+
+        if(forecastData.error) {
+            alert(forecastData.error);
+            return;
+        }
+
+        // Draw Main Chart
+        const pastTrace = {
+            x: forecastData.past_dates.slice(-90), // last 90 days for clean chart
+            y: forecastData.past_sales.slice(-90),
+            name: 'Historical Actuals',
+            type: 'scatter',
+            line: {color: '#00b4d8', width: 2}
+        };
+
+        const futureTrace = {
+            x: forecastData.forecast_dates,
+            y: forecastData.forecast_sales,
+            name: 'Prophet Forecast',
+            type: 'scatter',
+            line: {color: '#fca311', dash: 'dot', width: 2}
+        };
+
+        const upperTrace = {
+            x: forecastData.forecast_dates,
+            y: forecastData.upper_bound,
+            fill: 'tonexty',
+            fillcolor: 'rgba(252, 163, 17, 0.2)',
+            line: {color: 'transparent'},
+            showlegend: false,
+            type: 'scatter',
+            name: 'Upper Bound'
+        };
+
+        const lowerTrace = {
+            x: forecastData.forecast_dates,
+            y: forecastData.lower_bound,
+            line: {color: 'transparent'},
+            showlegend: false,
+            type: 'scatter',
+            name: 'Lower Bound'
+        };
+
+        Plotly.newPlot('mainChart', [pastTrace, lowerTrace, upperTrace, futureTrace], {
+            paper_bgcolor: '#132032',
+            plot_bgcolor: '#132032',
+            font: {color: '#fff'},
+            margin: {t: 20, l: 40, r: 20, b: 30},
+            hovermode: 'x unified',
+            xaxis: { gridcolor: '#1b263b' },
+            yaxis: { gridcolor: '#1b263b' }
+        });
+
+        // Fill Promo Data
+        document.getElementById('kpi-lift').innerText = promoData.lift_percentage.toFixed(1) + '%';
+        document.getElementById('kpi-promo').innerText = Math.round(promoData.promo_avg).toLocaleString();
+        document.getElementById('kpi-nopromo').innerText = Math.round(promoData.non_promo_avg).toLocaleString();
+
+        const promoMonths = promoData.monthly_breakdown.Month || [];
+        const promoVals = promoData.monthly_breakdown.promo || [];
+        const nopromoVals = promoData.monthly_breakdown.no_promo || [];
+
+        Plotly.newPlot('promoChart', [
+            { x: promoMonths, y: promoVals, type: 'bar', name: 'Promo', marker: {color: '#00b4d8'} },
+            { x: promoMonths, y: nopromoVals, type: 'bar', name: 'No Promo', marker: {color: '#ef233c'} }
+        ], {
+            barmode: 'group',
+            paper_bgcolor: '#132032',
+            plot_bgcolor: '#132032',
+            font: {color: '#fff'},
+            margin: {t: 20, l: 40, r: 20, b: 30},
+            xaxis: { gridcolor: '#1b263b', title: 'Month' },
+            yaxis: { gridcolor: '#1b263b' },
+            legend: { x: 0, y: 1 }
+        });
+
+    });
+</script>
+</body>
+</html>
